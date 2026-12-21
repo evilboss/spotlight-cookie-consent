@@ -29,6 +29,7 @@ Production build:
 
 ```bash
 npm run build && npm run preview
+npm test                     # Playwright end-to-end consent flow tests
 ```
 
 ### Environment
@@ -43,10 +44,10 @@ Consent Mode, `localStorage` persistence and the `dataLayer` event log all work 
 
 | File | Responsibility |
 | ---- | -------------- |
-| `index.html` | Sets up `window.dataLayer` and `gtag()`, calls `gtag('consent','default', …all denied…, wait_for_update: 500)` **before** GTM, then injects GTM only if `VITE_GTM_ID` is set |
-| `src/consent/ConsentContext.tsx` | Keeps `{ analytics, marketing }` in `localStorage` under `spotlight_cookie_consent`. Provides `acceptAll`, `rejectAll`, `updateConsent` and `withdrawConsent`. Every change (including the restore on load and withdrawal) sends `gtag('consent','update', …)` and pushes a `cookie_consent_update` event |
-| `src/consent/CookieBanner.tsx` | Bottom-right preferences card. When it's closed, a bottom-left **Cookie Settings** button reopens it |
-| `src/App.tsx` | Live Consent Inspector (flags, stored JSON, GA cookies, Send Test Event, `dataLayer` log) and the 4-step checklist |
+| `index.html` | Sets up `window.dataLayer` and `gtag()`, reads any saved choice from `localStorage` synchronously so `gtag('consent','default', …)` reflects the visitor's state **before** GTM loads (or all `denied` with `wait_for_update: 500` on first visit), then injects GTM only if `VITE_GTM_ID` is set |
+| `src/consent/ConsentContext.tsx` | Keeps `{ analytics, marketing }` in `localStorage` under `spotlight_cookie_consent`. Provides `acceptAll`, `rejectAll`, `updateConsent` and `withdrawConsent`. Every change sends `gtag('consent','update', …)` and pushes a `cookie_consent_update` event. Turning off analytics clears `_ga` / `_ga_*` cookies; turning off marketing clears `_gcl_*` cookies; withdrawing clears both and removes `localStorage` |
+| `src/consent/CookieBanner.tsx` | Bottom-right preferences card (`Your cookie choices`). The top-bar **Cookie settings** button reopens it at any time |
+| `src/App.tsx` | Live Consent Inspector (flags, stored JSON, tracking cookies, **Push test event**, `dataLayer` log) and the 4-step walkthrough |
 
 Consent mapping:
 
@@ -60,6 +61,11 @@ Pushed event:
 ```js
 { event: 'cookie_consent_update', consent_analytics, consent_marketing, consent_source: 'spotlight_cookie_consent' }
 ```
+
+### Consent Mode & CMP design choices
+
+- **Advanced Consent Mode v2:** GTM is injected regardless of consent state (when `VITE_GTM_ID` is set), while `gtag('consent', 'default', …)` sets all four signals to `denied` before `gtm.js` loads. Google tags can still send cookieless pings when denied, and switch to full measurement once granted.
+- **Custom React CMP (no Cookiebot):** The banner (`src/consent/CookieBanner.tsx`) is a custom React component rather than Cookiebot (`uc.js` / GTM template), built so the consent state, `dataLayer` log, and cookie cleanup can be inspected directly in one self-contained sandbox. See [docs/gtm-ga4-setup.md](docs/gtm-ga4-setup.md) for wiring the GTM container and capturing Tag Assistant evidence.
 
 ## Connecting GTM Preview / Tag Assistant
 
@@ -87,14 +93,18 @@ Palette: navy `#0b132b` · slate `#141e3c` · spotlight amber `#f5b041` · grant
 
 ## Verification checklist
 
-Start in an **Incognito** window (or click *Withdraw Consent* first) and keep DevTools → **Application** open on **Local Storage** and **Cookies**.
+Start in an **Incognito** window (or click **Withdraw consent and delete cookies** first) and keep DevTools → **Application** open on **Local Storage** and **Cookies**.
 
-- [ ] **1. Default denied.** On first load the banner opens by itself. Tag Assistant → Consent shows all four keys as `denied`. The inspector badges are red, `spotlight_cookie_consent` is `null`, and there are no `_ga` cookies.
-- [ ] **2. Accept all.** Click **Accept All**. You should see a `gtag(consent · update)` command and a `cookie_consent_update` event with `true/true`. All badges turn green, GA4 tags fire, and `_ga` / `_ga_<id>` cookies appear (requires GTM).
-- [ ] **3. Partial save.** Open **Cookie Settings**, turn on Analytics only, and click **Save Selection**. `analytics_storage` should be `granted` and the three `ad_*` keys `denied`.
-- [ ] **Reject.** Click **Reject All**. Every key goes back to `denied`, and `localStorage` stores `{ analytics:false, marketing:false }`.
-- [ ] **4. Withdraw.** Click **Withdraw Consent**. The `localStorage` key is removed, `_ga` / `_ga_*` cookies are deleted (on the host, its parent domains and path `/`), every key goes back to `denied`, and the banner opens again.
-- [ ] **Persistence.** Reload after any saved choice. The banner stays closed, and the saved state is sent again as a `consent update` on load.
-- [ ] **Test event.** Click **Send Test Event**. `spotlight_demo_event` with an ISO `timestamp` appears at the top of the log and in Tag Assistant.
+- [ ] **1. Default denied.** On first load the banner opens by itself. Tag Assistant → Consent shows all four keys as `denied`. The inspector badges are red, `spotlight_cookie_consent` is `null`, and there are no `_ga*` or `_gcl_*` cookies.
+- [ ] **2. Accept all.** Click **Accept all**. You should see a `gtag(consent · update)` command and a `cookie_consent_update` event with `true/true`. All badges turn green, GA4 tags fire, and `_ga` / `_ga_<id>` cookies appear (requires GTM).
+- [ ] **3. Partial save.** Open **Cookie settings**, turn on Analytics only, and click **Save choices**. `analytics_storage` should be `granted`, the three `ad_*` keys `denied`, and any `_gcl_*` cookies are removed.
+- [ ] **Reject.** Open **Cookie settings** and click **Reject all**. Every key goes back to `denied`, `localStorage` stores `{ analytics:false, marketing:false }`, and `_ga*` / `_gcl_*` cookies are deleted.
+- [ ] **4. Withdraw.** Open **Cookie settings** and click **Withdraw consent and delete cookies**. The `localStorage` key is removed, `_ga*` and `_gcl_*` cookies are deleted (on the host, its parent domains and path `/`), every key goes back to `denied`, and the banner opens again.
+- [ ] **Persistence.** Reload after any saved choice. The banner stays closed, and the saved state is applied synchronously in `gtag('consent', 'default', …)` before `gtm.js` loads.
+- [ ] **Test event.** Click **Push test event**. `spotlight_demo_event` with an ISO `timestamp` appears at the top of the log and in Tag Assistant.
 
-> Note: JavaScript can't remove HttpOnly cookies. GA4's `_ga` cookies are not HttpOnly, so withdrawal clears them.
+> Note: JavaScript can't remove HttpOnly cookies. GA4's `_ga` and Google Ads' `_gcl_*` cookies are not HttpOnly, so rejection and withdrawal clear them.
+
+## Automated tests & CI
+
+Playwright end-to-end tests in `tests/consent.spec.ts` verify all six flows (default denied, accept + synchronous reload restore, partial save + `_gcl_*` cleanup, reject all + full cookie cleanup, withdraw + reload, and test event push) on every push to `main` and pull request via `.github/workflows/ci.yml`.
