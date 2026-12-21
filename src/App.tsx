@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Logo from './components/Logo';
 import CookieBanner from './consent/CookieBanner';
 import { STORAGE_KEY, useConsent } from './consent/ConsentContext';
@@ -9,12 +9,8 @@ import type { DataLayerEntry } from './consent/dataLayerLog';
 const GTM_ID = import.meta.env.VITE_GTM_ID;
 const GTM_ACTIVE = !!GTM_ID && GTM_ID !== 'GTM-XXXXXXX' && /^GTM-[A-Z0-9]+$/i.test(GTM_ID);
 
-function Badge({ value }: { value: ConsentFlag }) {
-  return <span className={`badge badge-${value}`}>{value}</span>;
-}
-
-function prettyStored(raw: string | null): string {
-  if (raw === null) return 'null  // no decision saved yet';
+function prettyStored(raw: string | null): string | null {
+  if (raw === null) return null;
   try {
     return JSON.stringify(JSON.parse(raw), null, 2);
   } catch {
@@ -37,44 +33,101 @@ function useCookieString(): string {
   return cookies;
 }
 
-const FLAG_KEYS: (keyof ConsentModeFlags)[] = [
-  'analytics_storage',
-  'ad_storage',
-  'ad_user_data',
-  'ad_personalization',
+const FLAGS: { key: keyof ConsentModeFlags; description: string }[] = [
+  { key: 'analytics_storage', description: 'Google Analytics may set cookies' },
+  { key: 'ad_storage', description: 'Advertising cookies may be set' },
+  { key: 'ad_user_data', description: 'User data may be sent to Google for ads' },
+  { key: 'ad_personalization', description: 'Ads may be personalised' },
 ];
 
-const STEPS = [
+type StepId = 'default' | 'accept' | 'partial' | 'withdraw';
+
+const STEPS: { id: StepId; title: string; action: string; expect: string }[] = [
   {
-    title: 'Default Denied',
-    hint: 'Fresh load / Incognito',
-    detail: 'Tag Assistant → Consent tab shows all four flags "Denied" on the Consent Initialization event.',
+    id: 'default',
+    title: 'Default denied',
+    action: 'Open the page in a fresh or private window.',
+    expect: 'Tag Assistant’s Consent tab shows all four signals denied on Consent Initialization.',
   },
   {
-    title: 'Accept All',
-    hint: 'Granted + tags firing',
-    detail: 'cookie_consent_update fires; all flags flip to "Granted" and GA4 tags fire. _ga cookies appear.',
+    id: 'accept',
+    title: 'Accept all',
+    action: 'Choose Accept all in the cookie panel.',
+    expect: 'cookie_consent_update fires, every signal is granted, GA4 tags fire and _ga cookies appear.',
   },
   {
-    title: 'Partial Save',
-    hint: 'Analytics only',
-    detail: 'Enable Analytics only → Save Selection. analytics_storage granted; ad_* flags stay denied.',
+    id: 'partial',
+    title: 'Partial save',
+    action: 'Turn on Analytics only, then Save choices.',
+    expect: 'analytics_storage is granted while the three ad signals stay denied.',
   },
   {
-    title: 'Withdraw Consent',
-    hint: 'Reverted to denied + cookies cleared',
-    detail: 'All flags revert to denied, localStorage key removed, _ga / _ga_* cookies deleted, banner reopens.',
+    id: 'withdraw',
+    title: 'Withdraw consent',
+    action: 'Open Cookie settings and choose Withdraw consent.',
+    expect: 'Signals return to denied, the saved choice and _ga cookies are removed, the panel reopens.',
   },
 ];
+
+/** Tick walkthrough steps off as the visitor reaches each consent state in this session. */
+function useCompletedSteps(): Set<StepId> {
+  const { consent, hasDecision } = useConsent();
+  const [done, setDone] = useState<Set<StepId>>(() => new Set());
+  const hadDecision = useRef(hasDecision);
+
+  useEffect(() => {
+    const reached: StepId[] = [];
+    if (!hasDecision) reached.push('default');
+    if (hasDecision && consent.analytics && consent.marketing) reached.push('accept');
+    if (hasDecision && consent.analytics && !consent.marketing) reached.push('partial');
+    if (hadDecision.current && !hasDecision) reached.push('withdraw');
+    hadDecision.current = hasDecision;
+    if (reached.length) {
+      setDone((prev) => (reached.every((s) => prev.has(s)) ? prev : new Set([...prev, ...reached])));
+    }
+  }, [consent, hasDecision]);
+
+  return done;
+}
+
+function SignalRow({ name, description, value }: { name: string; description: string; value: ConsentFlag }) {
+  const [changed, setChanged] = useState(false);
+  const previous = useRef(value);
+
+  useEffect(() => {
+    if (previous.current === value) return;
+    previous.current = value;
+    setChanged(true);
+    const id = window.setTimeout(() => setChanged(false), 1200);
+    return () => window.clearTimeout(id);
+  }, [value]);
+
+  return (
+    <li className={`signal${changed ? ' is-changed' : ''}`}>
+      <div className="signal-text">
+        <code className="signal-name">{name}</code>
+        <span className="signal-desc">{description}</span>
+      </div>
+      <div className={`signal-state is-${value}`} role="img" aria-label={`${name}: ${value}`}>
+        <span className="seg seg-denied">Denied</span>
+        <span className="seg seg-granted">Granted</span>
+      </div>
+    </li>
+  );
+}
 
 export default function App() {
-  const { flags, storedValue, consent } = useConsent();
+  const { flags, storedValue, openBanner } = useConsent();
   const log = useDataLayerLog();
   const cookies = useCookieString();
+  const done = useCompletedSteps();
   const gaCookies = cookies
     .split(';')
     .map((c) => c.trim())
     .filter((c) => c.startsWith('_ga'));
+  const stored = prettyStored(storedValue);
+  const grantedCount = FLAGS.filter((f) => flags[f.key] === 'granted').length;
+  const currentStep = STEPS.find((s) => !done.has(s.id))?.id;
 
   const sendTestEvent = () => {
     window.dataLayer.push({ event: 'spotlight_demo_event', timestamp: new Date().toISOString() });
@@ -82,103 +135,154 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="app-header">
+      <header className="topbar">
         <div className="brand">
-          <Logo />
+          <Logo size={40} />
           <div>
             <h1>Spotlight Cookie Consent</h1>
-            <p className="tagline">GTM · GA4 · Google Consent Mode v2 sandbox</p>
+            <p>A sandbox for checking Google Consent Mode v2 with GTM and GA4</p>
           </div>
         </div>
-        <span className={`gtm-pill ${GTM_ACTIVE ? 'on' : 'off'}`}>
-          {GTM_ACTIVE ? `GTM: ${GTM_ID}` : 'Offline demo mode (no GTM)'}
-        </span>
+        <div className="topbar-actions">
+          <span className={`gtm-status ${GTM_ACTIVE ? 'is-on' : 'is-off'}`}>
+            {GTM_ACTIVE ? (
+              <>
+                Container <code>{GTM_ID}</code>
+              </>
+            ) : (
+              'Offline mode, no GTM container'
+            )}
+          </span>
+          <button type="button" className="btn btn-outline" onClick={openBanner}>
+            Cookie settings
+          </button>
+        </div>
       </header>
 
-      <main className="grid">
-        <section className="card inspector">
-          <div className="card-head">
-            <h2>Live Consent Inspector</h2>
-            <button type="button" className="btn btn-amber" onClick={sendTestEvent}>
-              Send Test Event
-            </button>
+      <main className="layout">
+        <section className="board" aria-labelledby="signals-title">
+          <div className="section-head">
+            <h2 id="signals-title">Consent signals</h2>
+            <p className="section-meta">
+              {grantedCount} of {FLAGS.length} granted
+            </p>
           </div>
-
-          <div className="inspector-cols">
-            <div>
-              <h3>
-                Consent Mode v2 flags
-              </h3>
-              <ul className="flag-list">
-                {FLAG_KEYS.map((k) => (
-                  <li key={k}>
-                    <code>{k}</code>
-                    <Badge value={flags[k]} />
-                  </li>
-                ))}
-              </ul>
-              <p className="muted small">
-                UI state: analytics=<b>{String(consent.analytics)}</b>, marketing=
-                <b>{String(consent.marketing)}</b>
-              </p>
-            </div>
-
-            <div>
-              <h3>
-                localStorage <code>{STORAGE_KEY}</code>
-              </h3>
-              <pre className="code-block">{prettyStored(storedValue)}</pre>
-              <h3>GA cookies (document.cookie)</h3>
-              <pre className="code-block">
-                {gaCookies.length ? gaCookies.join('\n') : '— none —'}
-              </pre>
-            </div>
-          </div>
-
-          <div className="log-head">
-            <h3>
-              <code>dataLayer</code> Event Log <span className="muted small">(newest first)</span>
-            </h3>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={clearDataLayerLog}>
-              Clear log
-            </button>
-          </div>
-          <ol className="event-log">
-            {log.length === 0 && <li className="muted">No entries yet.</li>}
-            {log.map((e) => (
-              <li key={e.id} className={`log-${e.kind}`}>
-                <div className="log-meta">
-                  <span className="log-time">{e.time}</span>
-                  <span className={`log-kind kind-${e.kind}`}>{e.kind}</span>
-                  <span className="log-label">{e.label}</span>
-                </div>
-                <pre>{JSON.stringify(e.payload)}</pre>
-              </li>
+          <ul className="signals">
+            {FLAGS.map((f) => (
+              <SignalRow key={f.key} name={f.key} description={f.description} value={flags[f.key]} />
             ))}
-          </ol>
+          </ul>
+
+          <div className="evidence">
+            <div>
+              <h3>Saved choice</h3>
+              <p className="evidence-sub">
+                localStorage <code>{STORAGE_KEY}</code>
+              </p>
+              {stored ? (
+                <pre className="code">{stored}</pre>
+              ) : (
+                <p className="empty">Nothing saved yet. Make a choice in the cookie panel.</p>
+              )}
+            </div>
+            <div>
+              <h3>Analytics cookies</h3>
+              <p className="evidence-sub">
+                <code>_ga</code> cookies in document.cookie
+              </p>
+              {gaCookies.length ? (
+                <pre className="code">{gaCookies.join('\n')}</pre>
+              ) : (
+                <p className="empty">None set. GA4 writes these once analytics is granted.</p>
+              )}
+            </div>
+          </div>
         </section>
 
-        <aside className="card checklist">
-          <h2>Tag Assistant Demo Checklist</h2>
+        <aside className="walkthrough" aria-labelledby="walkthrough-title">
+          <div className="section-head">
+            <h2 id="walkthrough-title">Walkthrough</h2>
+            <p className="section-meta">
+              {done.size} of {STEPS.length} done
+            </p>
+          </div>
           <ol className="steps">
-            {STEPS.map((s, i) => (
-              <li key={s.title}>
-                <span className="step-num">{i + 1}</span>
-                <div>
-                  <strong>{s.title}</strong> <span className="muted">({s.hint})</span>
-                  <p className="small">{s.detail}</p>
-                </div>
-              </li>
-            ))}
+            {STEPS.map((s, i) => {
+              const state = done.has(s.id) ? 'done' : s.id === currentStep ? 'current' : 'todo';
+              return (
+                <li key={s.id} className={`step is-${state}`}>
+                  <span className="step-marker" aria-hidden="true">
+                    {state === 'done' ? '✓' : i + 1}
+                  </span>
+                  <div>
+                    <h3>
+                      {s.title}
+                      {state === 'done' && <span className="visually-hidden"> (done)</span>}
+                    </h3>
+                    <p>{s.action}</p>
+                    <p className="step-expect">{s.expect}</p>
+                  </div>
+                </li>
+              );
+            })}
           </ol>
-          <p className="small muted">
-            Attach a debugger at{' '}
+          <p className="walkthrough-foot">
+            Connect a debug session at{' '}
             <a href="https://tagassistant.google.com" target="_blank" rel="noreferrer">
               tagassistant.google.com
             </a>{' '}
-            and watch the <em>Consent</em> tab for each step.
+            and keep its Consent tab open while you work through the steps.
           </p>
         </aside>
+
+        <section className="log" aria-labelledby="log-title">
+          <div className="section-head">
+            <h2 id="log-title">
+              <code>dataLayer</code> events
+            </h2>
+            <div className="log-actions">
+              <button type="button" className="btn btn-quiet" onClick={clearDataLayerLog}>
+                Clear
+              </button>
+              <button type="button" className="btn btn-outline" onClick={sendTestEvent}>
+                Push test event
+              </button>
+            </div>
+          </div>
+          {log.length === 0 ? (
+            <p className="empty">No events yet. Push a test event or change your cookie choice.</p>
+          ) : (
+            <div className="log-scroll">
+              <table className="log-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Payload</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {log.map((e) => {
+                    const payload = JSON.stringify(e.payload);
+                    return (
+                      <tr key={e.id}>
+                        <td className="log-time">{e.time}</td>
+                        <td>
+                          <span className={`kind kind-${e.kind}`}>{e.kind}</span>
+                        </td>
+                        <td className="log-name">{e.label}</td>
+                        <td className="log-payload" title={payload}>
+                          {payload}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </main>
 
       <CookieBanner />

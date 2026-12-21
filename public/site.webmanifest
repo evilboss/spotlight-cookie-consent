@@ -4,7 +4,7 @@
   "description": "GTM · GA4 · Google Consent Mode v2 sandbox",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b132b",
+  "background_color": "#f2f4f7",
   "theme_color": "#0b132b",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
