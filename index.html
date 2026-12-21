@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b132b" />
+    <title>Spotlight Cookie Consent</title>
+    <meta
+      name="description"
+      content="Spotlight Cookie Consent — a sandbox for demonstrating GTM, GA4 and Google Consent Mode v2."
+    />
+
+    <!-- Brand icons -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Spotlight" />
+    <meta name="application-name" content="Spotlight Cookie Consent" />
+
+    <!-- Social preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Spotlight Cookie Consent" />
+    <meta property="og:description" content="GTM · GA4 · Google Consent Mode v2 sandbox" />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/og-image.png" />
+
+    <!--
+      1) Consent Mode v2 defaults. This classic (non-module) script runs
+         synchronously BEFORE any GTM script so every tag sees "denied" first.
+    -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        window.dataLayer.push(arguments);
+      }
+      window.gtag = gtag;
+
+      gtag('consent', 'default', {
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: 'denied',
+        wait_for_update: 500
+      });
+    </script>
+
+    <!--
+      2) Conditional GTM injection. Vite processes inline module scripts, so
+         import.meta.env.VITE_GTM_ID is resolved at dev/build time.
+    -->
+    <script type="module">
+      const gtmId = import.meta.env.VITE_GTM_ID;
+
+      if (gtmId && /^GTM-[A-Z0-9]+$/i.test(gtmId) && gtmId !== 'GTM-XXXXXXX') {
+        window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+        const s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(gtmId);
+        document.head.appendChild(s);
+        console.info('[Spotlight Cookie Consent] GTM container injected: ' + gtmId);
+      } else {
+        console.info(
+          '[Spotlight Cookie Consent] VITE_GTM_ID is not set (or is the placeholder). ' +
+            'Running in local/offline demo mode — Consent Mode v2 and dataLayer still work, ' +
+            'but no GTM container is loaded. Copy .env.example to .env.local to enable GTM.'
+        );
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
