@@ -25,6 +25,8 @@ pnpm-debug.log*
 .cache/
 .eslintcache
 coverage/
+test-results/
+playwright-report/
 
 # Deploy tooling
 .vercel/
