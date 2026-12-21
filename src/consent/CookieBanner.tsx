@@ -1,30 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useConsent } from './ConsentContext';
 
-interface ToggleProps {
+interface CategoryProps {
   id: string;
   label: string;
   description: string;
   checked: boolean;
-  disabled?: boolean;
-  onChange?: (v: boolean) => void;
+  onChange: (v: boolean) => void;
 }
 
-function Toggle({ id, label, description, checked, disabled, onChange }: ToggleProps) {
+function Category({ id, label, description, checked, onChange }: CategoryProps) {
   return (
-    <label className={`toggle-row${disabled ? ' is-disabled' : ''}`} htmlFor={id}>
-      <div className="toggle-text">
-        <span className="toggle-label">{label}</span>
-        <span className="toggle-desc">{description}</span>
-      </div>
+    <label className="category" htmlFor={id}>
+      <span className="category-text">
+        <span className="category-label">{label}</span>
+        <span className="category-desc">{description}</span>
+      </span>
       <span className="switch">
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          onChange={(e) => onChange?.(e.target.checked)}
-        />
+        <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span className="slider" aria-hidden="true" />
       </span>
     </label>
@@ -36,7 +29,6 @@ export default function CookieBanner() {
     consent,
     bannerOpen,
     hasDecision,
-    openBanner,
     closeBanner,
     acceptAll,
     rejectAll,
@@ -55,77 +47,70 @@ export default function CookieBanner() {
     }
   }, [bannerOpen, consent]);
 
-  if (!bannerOpen) {
-    return (
-      <button type="button" className="cookie-settings-fab" onClick={openBanner}>
-        <span aria-hidden="true">🍪</span> Cookie Settings
-      </button>
-    );
-  }
+  if (!bannerOpen) return null;
 
   return (
-    <div className="cookie-banner" role="dialog" aria-modal="false" aria-labelledby="cookie-banner-title">
-      <div className="cookie-banner-head">
-        <h2 id="cookie-banner-title">Cookie preferences</h2>
+    <div className="cookie-panel" role="dialog" aria-modal="false" aria-labelledby="cookie-panel-title">
+      <div className="cookie-panel-head">
+        <h2 id="cookie-panel-title">Your cookie choices</h2>
         {hasDecision && (
-          <button type="button" className="icon-btn" aria-label="Close" onClick={closeBanner}>
-            ×
+          <button type="button" className="icon-btn" aria-label="Close cookie settings" onClick={closeBanner}>
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
           </button>
         )}
       </div>
-      <p className="cookie-banner-intro">
-        We use cookies to keep this demo running and — only with your permission — to measure usage
-        and personalise ads. You can change your choice at any time.
+      <p className="cookie-panel-intro">
+        Necessary cookies keep this demo working. Analytics and marketing cookies are only set if you
+        allow them, and you can change this at any time.
       </p>
 
-      <div className="toggle-list">
-        <Toggle
-          id="consent-necessary"
-          label="Strictly Necessary"
-          description="Required for the site to function. Always on."
-          checked
-          disabled
-        />
-        <Toggle
+      <div className="categories">
+        <div className="category is-fixed">
+          <span className="category-text">
+            <span className="category-label">Necessary</span>
+            <span className="category-desc">Remembers your cookie choice.</span>
+          </span>
+          <span className="always-on">Always on</span>
+        </div>
+        <Category
           id="consent-analytics"
-          label="Analytics (GA4)"
-          description="analytics_storage — anonymous usage measurement."
+          label="Analytics"
+          description="Google Analytics measures how the demo is used."
           checked={analytics}
           onChange={setAnalytics}
         />
-        <Toggle
+        <Category
           id="consent-marketing"
-          label="Marketing (Ad Storage)"
-          description="ad_storage, ad_user_data, ad_personalization."
+          label="Marketing"
+          description="Lets Google use cookies and data for ads."
           checked={marketing}
           onChange={setMarketing}
         />
       </div>
 
-      <div className="cookie-banner-actions">
-        <button type="button" className="btn btn-grant" onClick={acceptAll}>
-          Accept All
+      <div className="cookie-panel-actions">
+        <button type="button" className="btn btn-outline" onClick={rejectAll}>
+          Reject all
         </button>
-        <button type="button" className="btn btn-deny" onClick={rejectAll}>
-          Reject All
+        <button type="button" className="btn btn-solid" onClick={acceptAll}>
+          Accept all
         </button>
         <button
           type="button"
-          className="btn btn-amber"
+          className="btn btn-quiet btn-wide"
           onClick={() => updateConsent({ analytics, marketing })}
         >
-          Save Selection
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={withdrawConsent}
-          disabled={!hasDecision}
-          title={hasDecision ? 'Clear saved consent and GA cookies' : 'No saved consent to withdraw'}
-        >
-          Withdraw Consent
+          Save choices
         </button>
       </div>
+
+      {hasDecision && (
+        <button type="button" className="withdraw" onClick={withdrawConsent}>
+          Withdraw consent and delete analytics cookies
+        </button>
+      )}
     </div>
   );
 }
