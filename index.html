@@ -31,7 +31,8 @@
 
     <!--
       1) Consent Mode v2 defaults. This classic (non-module) script runs
-         synchronously BEFORE any GTM script so every tag sees "denied" first.
+         synchronously BEFORE any GTM script so every tag sees the initial
+         consent state (saved choice on reload, or all "denied" on first visit).
     -->
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -40,13 +41,28 @@
       }
       window.gtag = gtag;
 
-      gtag('consent', 'default', {
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-        analytics_storage: 'denied',
-        wait_for_update: 500
-      });
+      (function () {
+        var analytics = 'denied';
+        var marketing = 'denied';
+        try {
+          var raw = window.localStorage.getItem('spotlight_cookie_consent');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.analytics === true) analytics = 'granted';
+            if (parsed && parsed.marketing === true) marketing = 'granted';
+          }
+        } catch {
+          /* storage unavailable — fall back to denied */
+        }
+
+        gtag('consent', 'default', {
+          ad_storage: marketing,
+          ad_user_data: marketing,
+          ad_personalization: marketing,
+          analytics_storage: analytics,
+          wait_for_update: 500
+        });
+      })();
     </script>
 
     <!--

@@ -108,7 +108,7 @@ export default function CookieBanner() {
 
       {hasDecision && (
         <button type="button" className="withdraw" onClick={withdrawConsent}>
-          Withdraw consent and delete analytics cookies
+          Withdraw consent and delete cookies
         </button>
       )}
     </div>

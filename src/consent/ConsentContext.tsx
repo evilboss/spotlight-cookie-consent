@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 export const STORAGE_KEY = 'spotlight_cookie_consent';
@@ -82,15 +82,23 @@ function emitConsent(state: ConsentState) {
 }
 
 /**
- * Delete client-writable GA cookies (_ga, _ga_*) on the current host and every
- * parent-domain variant (with and without leading dot), at path "/".
- * HttpOnly cookies cannot be removed from JS — GA's cookies are not HttpOnly.
+ * Delete client-writable Google Analytics (_ga, _ga_*) and/or Google Ads (_gcl_*)
+ * cookies on the current host and every parent-domain variant (with and without
+ * leading dot), at path "/".
+ * HttpOnly cookies cannot be removed from JS — GA/GCL cookies are not HttpOnly.
  */
-function clearAnalyticsCookies() {
+function clearConsentCookies(options: { analytics: boolean; marketing: boolean }) {
+  if (!options.analytics && !options.marketing) return;
+
   const names = document.cookie
     .split(';')
     .map((c) => c.split('=')[0]?.trim())
-    .filter((n): n is string => !!n && (n === '_ga' || n.startsWith('_ga_')));
+    .filter((n): n is string => {
+      if (!n) return false;
+      if (options.analytics && (n === '_ga' || n.startsWith('_ga_'))) return true;
+      if (options.marketing && n.startsWith('_gcl_')) return true;
+      return false;
+    });
   if (names.length === 0) return;
 
   const host = window.location.hostname;
@@ -120,14 +128,6 @@ export function ConsentProvider({ children }: { children: ReactNode }) {
   const [storedValue, setStoredValue] = useState<string | null>(initial.raw);
   const [bannerOpen, setBannerOpen] = useState<boolean>(initial.state === null);
 
-  // Emit the restored state once on mount (guarded against StrictMode double-invoke).
-  const restoredRef = useRef(false);
-  useEffect(() => {
-    if (restoredRef.current) return;
-    restoredRef.current = true;
-    emitConsent(initial.state ?? DENIED);
-  }, [initial]);
-
   const commit = useCallback((next: ConsentState) => {
     const raw = JSON.stringify({ ...next, updatedAt: new Date().toISOString() });
     try {
@@ -135,6 +135,7 @@ export function ConsentProvider({ children }: { children: ReactNode }) {
     } catch {
       /* storage unavailable — still update in-memory + Consent Mode */
     }
+    clearConsentCookies({ analytics: !next.analytics, marketing: !next.marketing });
     setConsent(next);
     setStoredValue(raw);
     emitConsent(next);
@@ -151,7 +152,7 @@ export function ConsentProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
-    clearAnalyticsCookies();
+    clearConsentCookies({ analytics: true, marketing: true });
     setConsent(DENIED);
     setStoredValue(null);
     emitConsent(DENIED);

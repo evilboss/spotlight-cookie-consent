@@ -121,10 +121,10 @@ export default function App() {
   const log = useDataLayerLog();
   const cookies = useCookieString();
   const done = useCompletedSteps();
-  const gaCookies = cookies
+  const trackingCookies = cookies
     .split(';')
     .map((c) => c.trim())
-    .filter((c) => c.startsWith('_ga'));
+    .filter((c) => c.startsWith('_ga') || c.startsWith('_gcl_'));
   const stored = prettyStored(storedValue);
   const grantedCount = FLAGS.filter((f) => flags[f.key] === 'granted').length;
   const currentStep = STEPS.find((s) => !done.has(s.id))?.id;
@@ -186,14 +186,14 @@ export default function App() {
               )}
             </div>
             <div>
-              <h3>Analytics cookies</h3>
+              <h3>Tracking cookies</h3>
               <p className="evidence-sub">
-                <code>_ga</code> cookies in document.cookie
+                <code>_ga*</code> &amp; <code>_gcl_*</code> cookies in document.cookie
               </p>
-              {gaCookies.length ? (
-                <pre className="code">{gaCookies.join('\n')}</pre>
+              {trackingCookies.length ? (
+                <pre className="code">{trackingCookies.join('\n')}</pre>
               ) : (
-                <p className="empty">None set. GA4 writes these once analytics is granted.</p>
+                <p className="empty">None set. GA4 and Google Ads write these once consent is granted.</p>
               )}
             </div>
           </div>
