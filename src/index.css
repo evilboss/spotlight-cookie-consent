@@ -273,3 +273,61 @@ a:hover { text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------------- Top nav & subpages */
+
+.topnav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.nav-link {
+  padding: 6px 12px; border-radius: var(--r-control);
+  font-size: 0.875rem; font-weight: 600; color: var(--ink-soft);
+  text-decoration: none; transition: background 0.15s, color 0.15s;
+}
+.nav-link:hover { background: var(--denied-wash); color: var(--ink); }
+.nav-link.is-active { background: #0b132b; color: #ffffff; }
+
+.layout-single { display: grid; gap: 32px; }
+.page-hero {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  padding: 24px 28px; border-radius: var(--r-panel);
+  background: linear-gradient(135deg, #0b132b 0%, #141e3c 100%);
+  color: #f2f4f7;
+}
+.page-hero h2 { font-size: 1.375rem; font-weight: 650; letter-spacing: -0.015em; }
+.page-lead { margin-top: 6px; font-size: 0.9375rem; color: #c4cad6; max-width: 66ch; }
+.page-lead code { color: #f5b041; }
+.page-hero .gtm-status { color: #d6dce8; }
+.page-hero .gtm-status code { color: #ffffff; }
+.page-hero .btn-outline { color: #ffffff; border-color: rgba(255, 255, 255, 0.28); }
+.page-hero .btn-outline:hover { background: rgba(255, 255, 255, 0.1); }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: start; }
+@media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+
+.cb-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+.calendly-blocked {
+  padding: 28px 24px; border-radius: var(--r-panel);
+  background: #141e3c; color: #f2f4f7;
+  border: 1px solid rgba(245, 176, 65, 0.35);
+  display: grid; gap: 12px; justify-items: start;
+}
+.calendly-blocked h4 { margin: 0; font-size: 1.125rem; font-weight: 650; }
+.calendly-blocked p { font-size: 0.9375rem; color: #c4cad6; max-width: 48ch; }
+.calendly-blocked code { color: #f5b041; }
+.blocked-badge {
+  display: inline-block; padding: 3px 9px; border-radius: var(--r-chip);
+  font-size: 0.75rem; font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase;
+  background: rgba(245, 176, 65, 0.16); color: #f5b041;
+}
+
+.calendly-frame-wrap {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel);
+  overflow: hidden;
+}
+.calendly-frame { display: block; width: 100%; height: 520px; border: 0; }
+.calendly-foot { padding: 10px 14px; font-size: 0.8125rem; color: var(--ink-soft); border-top: 1px solid var(--line); }
+
+.card-steps {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel);
+  padding: 6px 20px;
+}
