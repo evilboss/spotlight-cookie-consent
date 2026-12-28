@@ -34,9 +34,11 @@ npm test                     # Playwright end-to-end consent flow tests
 
 ### Environment
 
-| Variable      | Purpose                                                                       |
-| ------------- | ----------------------------------------------------------------------------- |
-| `VITE_GTM_ID` | GTM container ID (e.g. `GTM-ABC1234`). If unset or left as `GTM-XXXXXXX`, no GTM script loads and the app runs in **offline demo mode**. A console message explains this. |
+| Variable            | Purpose                                                                                                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_GTM_ID`       | GTM container ID (e.g. `GTM-ABC1234`). If unset or left as `GTM-XXXXXXX`, no GTM script loads and the app runs in **offline demo mode**. A console message explains this. |
+| `VITE_COOKIEBOT_ID` | Cookiebot Domain Group ID (CBID) for `/cookiebot`. Leave unset to run `/cookiebot` in local demo mode without loading `uc.js`.            |
+| `VITE_CALENDLY_URL` | Calendly scheduling URL embedded on `/cookiebot` (defaults to `https://calendly.com/your-handle/30min` if unset).                         |
 
 Consent Mode, `localStorage` persistence and the `dataLayer` event log all work in offline demo mode. You only need GTM to watch tags actually fire.
 
@@ -47,7 +49,8 @@ Consent Mode, `localStorage` persistence and the `dataLayer` event log all work 
 | `index.html` | Sets up `window.dataLayer` and `gtag()`, reads any saved choice from `localStorage` synchronously so `gtag('consent','default', …)` reflects the visitor's state **before** GTM loads (or all `denied` with `wait_for_update: 500` on first visit), then injects GTM only if `VITE_GTM_ID` is set |
 | `src/consent/ConsentContext.tsx` | Keeps `{ analytics, marketing }` in `localStorage` under `spotlight_cookie_consent`. Provides `acceptAll`, `rejectAll`, `updateConsent` and `withdrawConsent`. Every change sends `gtag('consent','update', …)` and pushes a `cookie_consent_update` event. Turning off analytics clears `_ga` / `_ga_*` cookies; turning off marketing clears `_gcl_*` cookies; withdrawing clears both and removes `localStorage` |
 | `src/consent/CookieBanner.tsx` | Bottom-right preferences card (`Your cookie choices`). The top-bar **Cookie settings** button reopens it at any time |
-| `src/App.tsx` | Live Consent Inspector (flags, stored JSON, tracking cookies, **Push test event**, `dataLayer` log) and the 4-step walkthrough |
+| `src/App.tsx` | Top-level routing (`/`, `/cookiebot`, `/tag-assistant`), Live Consent Inspector (flags, stored JSON, tracking cookies, **Push test event**, `dataLayer` log) and the 4-step walkthrough |
+| `src/pages/CookiebotPage.tsx` | Standalone `/cookiebot` route that loads Cookiebot `uc.js` (when `VITE_COOKIEBOT_ID` is set), hides the custom `CookieBanner` and **Cookie settings** button, and gates a Calendly inline embed behind `preferences` or `marketing` consent |
 
 Consent mapping:
 
