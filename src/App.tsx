@@ -5,6 +5,22 @@ import { STORAGE_KEY, useConsent } from './consent/ConsentContext';
 import type { ConsentFlag, ConsentModeFlags } from './consent/ConsentContext';
 import { clearDataLayerLog, subscribeDataLayer } from './consent/dataLayerLog';
 import type { DataLayerEntry } from './consent/dataLayerLog';
+import CookiebotPage from './pages/CookiebotPage';
+import TagAssistantPage from './pages/TagAssistantPage';
+
+type RoutePath = '/' | '/cookiebot' | '/tag-assistant';
+
+function normalizePath(pathname: string): RoutePath {
+  if (pathname === '/cookiebot') return '/cookiebot';
+  if (pathname === '/tag-assistant') return '/tag-assistant';
+  return '/';
+}
+
+const NAV_ITEMS: { path: RoutePath; label: string }[] = [
+  { path: '/', label: 'Custom Consent Lab' },
+  { path: '/cookiebot', label: 'Cookiebot + Calendly' },
+  { path: '/tag-assistant', label: 'Tag Assistant Setup' },
+];
 
 const GTM_ID = import.meta.env.VITE_GTM_ID;
 const GTM_ACTIVE = !!GTM_ID && GTM_ID !== 'GTM-XXXXXXX' && /^GTM-[A-Z0-9]+$/i.test(GTM_ID);
@@ -117,6 +133,20 @@ function SignalRow({ name, description, value }: { name: string; description: st
 }
 
 export default function App() {
+  const [route, setRoute] = useState<RoutePath>(() => normalizePath(window.location.pathname));
+
+  useEffect(() => {
+    const onPopState = () => setRoute(normalizePath(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigate = (to: RoutePath) => {
+    if (to === route) return;
+    window.history.pushState({}, '', to);
+    setRoute(to);
+  };
+
   const { flags, storedValue, openBanner } = useConsent();
   const log = useDataLayerLog();
   const cookies = useCookieString();
@@ -144,6 +174,22 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-actions">
+          <nav className="topnav" aria-label="Primary">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.path}
+                href={item.path}
+                className={`nav-link${route === item.path ? ' is-active' : ''}`}
+                aria-current={route === item.path ? 'page' : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(item.path);
+                }}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
           <span className={`gtm-status ${GTM_ACTIVE ? 'is-on' : 'is-off'}`}>
             {GTM_ACTIVE ? (
               <>
@@ -153,13 +199,20 @@ export default function App() {
               'Offline mode, no GTM container'
             )}
           </span>
-          <button type="button" className="btn btn-outline" onClick={openBanner}>
-            Cookie settings
-          </button>
+          {route === '/' && (
+            <button type="button" className="btn btn-outline" onClick={openBanner}>
+              Cookie settings
+            </button>
+          )}
         </div>
       </header>
 
-      <main className="layout">
+      {route === '/cookiebot' ? (
+        <CookiebotPage />
+      ) : route === '/tag-assistant' ? (
+        <TagAssistantPage />
+      ) : (
+        <main className="layout">
         <section className="board" aria-labelledby="signals-title">
           <div className="section-head">
             <h2 id="signals-title">Consent signals</h2>
@@ -283,9 +336,10 @@ export default function App() {
             </div>
           )}
         </section>
-      </main>
+        </main>
+      )}
 
-      <CookieBanner />
+      {route === '/' && <CookieBanner />}
     </div>
   );
 }
