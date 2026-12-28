@@ -179,4 +179,35 @@ test.describe('Spotlight Cookie Consent flows', () => {
     );
     expect(hasEvent).toBe(true);
   });
+
+  test('7. /cookiebot hides custom banner and gates Calendly behind consent', async ({ page }) => {
+    await page.goto('/cookiebot');
+
+    await expect(page.getByRole('heading', { name: 'Cookiebot + Calendly Integration' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Your cookie choices' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cookie settings' })).toHaveCount(0);
+
+    await expect(page.getByText('Calendly widget is paused')).toBeVisible();
+    await page.getByRole('button', { name: 'Simulate grant all' }).click();
+
+    await expect(page.locator('iframe[title="Calendly Scheduling"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Withdraw Cookiebot consent' }).click();
+    await expect(page.getByText('Calendly widget is paused')).toBeVisible();
+  });
+
+  test('8. Navigation between Custom Consent Lab, Cookiebot + Calendly, and Tag Assistant Setup', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Tag Assistant Setup' }).click();
+    await expect(page).toHaveURL(/\/tag-assistant$/);
+    await expect(page.getByRole('heading', { name: 'Tag Assistant Setup & Detection' })).toBeVisible();
+    await expect(page.getByText('Consent default is first dataLayer entry')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Cookiebot + Calendly' }).click();
+    await expect(page).toHaveURL(/\/cookiebot$/);
+    await expect(page.getByRole('heading', { name: 'Cookiebot + Calendly Integration' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Custom Consent Lab' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('dialog', { name: 'Your cookie choices' })).toBeVisible();
+  });
 });
